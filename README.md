@@ -23,10 +23,11 @@ Click tiles (or type letters) to spell a word of 3+ letters, then SPELL IT. Arro
 Enter spells, Backspace undoes, R restarts. First word can start anywhere; every word after it must
 start with the previous word's last letter.
 
-## Screenshots
+## Seeing it
 
-Real renders of the game's own code live in `screenshots/` (title screen, mid-game board, a word
-spelled, final score). Stage them with `game/index.html?scene=playing|word|gameover`.
+The game is one self-contained page: open `game/index.html` in any browser to play it (title
+screen, mid-game board, a word spelled, final score). Stage a scene with
+`game/index.html?scene=playing|word|gameover`.
 
 ---
 
