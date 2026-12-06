@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letter Loop — a word game</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #10122a; color: #eef0ff; font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #wrap { max-width: 560px; margin: 0 auto; padding: 12px 16px 32px; text-align: center; }
+  h1 { font-size: 30px; margin: 8px 0 2px; letter-spacing: 1px; }
+  h1 .loop { color: #ffd166; }
+  .sub { color: #9aa3d1; font-size: 13px; margin: 0 0 10px; }
+  #stats { display: flex; gap: 8px; justify-content: center; margin-bottom: 6px; }
+  .stat { background: #1b1f45; border: 1px solid #2c3268; border-radius: 10px; padding: 6px 12px; min-width: 96px; }
+  .stat b { display: block; font-size: 22px; color: #ffd166; }
+  .stat span { font-size: 11px; color: #9aa3d1; text-transform: uppercase; letter-spacing: 1px; }
+  #timerbar { height: 8px; background: #232850; border-radius: 4px; overflow: hidden; margin: 4px 0 10px; }
+  #timerfill { height: 100%; width: 100%; background: linear-gradient(90deg, #4ade80, #ffd166); transition: width .2s linear; }
+  #board { position: relative; width: 460px; height: 460px; margin: 0 auto; }
+  #ring { position: absolute; inset: 0; transition: transform .35s ease; }
+  .tile { position: absolute; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #3a4180, #232850); border: 2px solid #4a539e;
+    color: #fff; font-size: 28px; font-weight: 700; line-height: 58px; cursor: pointer; user-select: none;
+    transition: transform .18s ease, background .18s ease, border-color .18s ease; }
+  .tile:hover { border-color: #ffd166; }
+  .tile.sel { background: radial-gradient(circle at 35% 30%, #ffd166, #e0a800); color: #231f00; border-color: #ffe08a; transform: translateY(-10px) scale(1.1); }
+  .tile.hint { border-color: #38e1ff; box-shadow: 0 0 14px #38e1ff88; }
+  .tile .v { position: absolute; right: 6px; bottom: 2px; font-size: 11px; color: #b9c0ee; }
+  .tile.sel .v { color: #5c4a00; }
+  #hub { position: absolute; left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px 0 0 -95px;
+    border-radius: 50%; background: #171b3d; border: 2px solid #2c3268; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; }
+  #word { font-size: 30px; font-weight: 800; letter-spacing: 2px; min-height: 38px; color: #fff; }
+  #word.empty { color: #5b6299; font-size: 15px; font-weight: 400; letter-spacing: 1px; }
+  #chain { font-size: 13px; color: #ffd166; margin-top: 4px; min-height: 18px; }
+  #need { font-size: 12px; color: #9aa3d1; min-height: 16px; }
+  #controls { display: flex; gap: 8px; justify-content: center; margin: 12px 0 6px; flex-wrap: wrap; }
+  .btn { background: #2c3268; color: #fff; border: 1px solid #4a539e; border-radius: 10px; padding: 10px 16px;
+    font-size: 15px; font-weight: 700; cursor: pointer; }
+  .btn:hover { background: #3a4180; }
+  .btn.primary { background: #ffd166; color: #231f00; border-color: #ffe08a; }
+  .btn.primary:hover { background: #ffdc85; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  #msg { min-height: 22px; font-size: 14px; margin: 2px 0 8px; }
+  #msg.good { color: #4ade80; } #msg.bad { color: #ff7b7b; } #msg.info { color: #9aa3d1; }
+  #log { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 30px; }
+  .chip { background: #1b1f45; border: 1px solid #2c3268; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+  .chip b { color: #ffd166; }
+  #rules { color: #9aa3d1; font-size: 12.5px; line-height: 1.6; margin-top: 14px; }
+  #rules b { color: #cfd4ff; }
+  #overlay { position: fixed; inset: 0; background: #10122add; display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #overlay.hidden { display: none; }
+  #card { background: #1b1f45; border: 1px solid #4a539e; border-radius: 16px; padding: 28px 32px; max-width: 420px; text-align: center; }
+  #card h2 { margin: 0 0 8px; font-size: 26px; }
+  #card p { color: #c6cbf2; font-size: 14px; line-height: 1.6; }
+  #card .big { font-size: 44px; font-weight: 800; color: #ffd166; margin: 6px 0; }
+  kbd { background: #2c3268; border-radius: 5px; padding: 1px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>Letter <span class="loop">Loop</span></h1>
+  <p class="sub">Spin the ring. Spell a word. Chain the next one off its last letter.</p>
+  <div id="stats">
+    <div class="stat"><b id="score">0</b><span>Score</span></div>
+    <div class="stat"><b id="best">0</b><span>Best</span></div>
+    <div class="stat"><b id="time">120</b><span>Seconds</span></div>
+    <div class="stat"><b id="words">0</b><span>Words</span></div>
+  </div>
+  <div id="timerbar"><div id="timerfill"></div></div>
+  <div id="board">
+    <div id="ring"></div>
+    <div id="hub">
+      <div id="word" class="empty">tap letters</div>
+      <div id="chain"></div>
+      <div id="need"></div>
+    </div>
+  </div>
+  <div id="controls">
+    <button class="btn" id="rotL" title="Rotate left">&#10226; Rotate</button>
+    <button class="btn primary" id="spell">SPELL IT &#9166;</button>
+    <button class="btn" id="hint">HINT &minus;5</button>
+    <button class="btn" id="break">BREAK CHAIN &minus;10</button>
+    <button class="btn" id="rotR" title="Rotate right">Rotate &#10227;</button>
+  </div>
+  <div id="msg" class="info">First word can start with any letter. Then chain on!</div>
+  <div id="log"></div>
+  <p id="rules"><b>How to play:</b> click letters on the ring (or type them) to spell a word of 3+ letters, then SPELL IT.
+  Valid words score letter points &times; your chain multiplier. After your first word, each new word must start with the
+  previous word's last letter &mdash; that's the loop. Spelled letters are replaced by fresh ones from the bag.
+  <b>Hint</b> shows a word you can spell right now. <b>Break chain</b> resets the multiplier so you can start over.
+  Keys: <kbd>&larr;</kbd><kbd>&rarr;</kbd> rotate, <kbd>Enter</kbd> spell, <kbd>Backspace</kbd> undo, <kbd>R</kbd> restart. 120 seconds. Go!</p>
+</div>
+<div id="overlay"><div id="card"></div></div>
+<script>
+"use strict";
+/* Letter Loop — an original word game.
+   Twist: words must CHAIN — each word after the first starts with the
+   previous word's last letter. The multiplier grows with the chain. */
+const WORDS = new Set([
+/* 3 letters */
+"ace","act","add","age","ago","air","ale","all","amp","ant","ape","apt","arc","are","arm","art","ash","ask","ate","awe","axe",
+"bad","bag","ban","bar","bat","bay","bed","bee","beg","bet","bib","bid","big","bit","bow","box","boy","bud","bug","bun","bus","but","buy",
+"cab","can","cap","car","cat","cod","cog","cop","cow","coy","cry","cup","cut",
+"dab","dad","dam","day","den","dew","did","die","dig","dim","dip","doc","dog","dot","dry","dub","due","dug",
+"ear","eat","ebb","eel","egg","ego","elk","elm","end","era","eve","eye",
+"fan","far","fat","fed","fee","few","fig","fin","fir","fit","fix","flu","fly","fog","for","fox","fun","fur",
+"gag","gal","gap","gas","gem","get","gig","gin","got","gum","gun","gut","guy",
+"ham","has","hat","hay","hen","her","hey","hid","him","hip","his","hit","hog","hop","hot","how","hub","hue","hug","hut",
+"ice","ill","ink","inn","ion",
+"jam","jar","jaw","jet","job","jog","joy","jug","jut",
+"keg","ken","key","kid","kin","kit",
+"lab","lad","lag","lap","law","lay","leg","let","lid","lie","lip","log","lot","low",
+"mad","man","map","mat","may","men","met","mix","mom","mud","mug",
+"nap","net","new","nil","nod","nor","not","now","nut",
+"oak","oar","oat","odd","off","oil","old","one","opt","orb","ore","our","out","owl","own",
+"pad","pal","pan","pat","paw","pay","pea","pen","pet","pie","pig","pin","pit","ply","pod","pop","pot","pry","pub","pun","pup","put",
+"rag","ram","ran","rat","raw","ray","red","rib","rid","rig","rim","rip","rob","rod","rot","row","rub","rug","rum","run","rut",
+"sad","sag","sap","sat","saw","say","sea","see","set","sew","she","shy","sip","sir","sit","six","ski","sky","sly","sob","sod","son","sow","soy","spa","spy","sty","sub","sue","sum","sun",
+"tab","tag","tan","tap","tar","tea","ten","the","tie","tin","tip","toe","ton","top","tow","toy","try","tub","tug","two",
+"use","van","vat","vet","via","vow",
+"war","was","wax","way","web","wed","wet","who","why","wig","win","wit","wok","won",
+"yak","yam","yap","yaw","yep","yes","yet","you","zip","zoo",
+/* 4 letters */
+"able","acid","acre","aged","aide","airy","also","area","army","atom","aunt","auto","away","axis",
+"baby","back","bake","bald","ball","band","bank","bare","bark","barn","base","bath","beam","bean","bear","beat","beef","been","beer","bell","belt","bend","bent","best","bike","bill","bird","bite","blew","blow","blue","boat","body","boil","bold","bolt","bond","bone","book","boom","boot","bore","born","boss","both","bowl","bulk","bull","bump","burn","bury","bush","busy",
+"cake","calf","call","calm","came","camp","cape","card","care","cart","case","cash","cast","cave","cell","chap","chef","chin","chip","city","clad","clam","clan","clap","claw","clay","clip","club","clue","coal","coat","code","coil","coin","cold","colt","comb","come","cone","cook","cool","cope","cord","core","cork","corn","cost","cozy","crab","crew","crib","crop","crow","cube","cure","curl","cute",
+"dare","dark","dart","dash","data","date","dawn","dead","deaf","deal","dear","debt","deck","deed","deep","deer","demo","dent","deny","desk","dial","dice","died","diet","dime","dine","ding","dirt","dish","dive","dock","does","doll","dome","done","doom","door","dose","dove","down","drag","draw","drew","drip","drop","drum","duck","dude","dull","dump","dust","duty",
+"each","earl","earn","ease","east","easy","echo","edge","edit","else","emit","epic","even","ever","evil","exam","exit",
+"face","fact","fade","fail","fair","fake","fall","fame","fare","farm","fast","fate","fear","feat","feed","feel","feet","fell","felt","fern","file","fill","film","find","fine","fire","firm","fish","fist","fizz","flag","flap","flat","flaw","flea","fled","flee","flex","flip","flow","foam","foil","fold","folk","fond","font","food","fool","foot","ford","fore","fork","form","fort","foul","four","fowl","free","frog","from","fuel","full","fund","funk",
+"gain","gala","game","garb","gate","gave","gear","gene","gent","gift","gill","girl","give","glad","glam","glee","glen","glow","glue","goal","goat","gold","golf","gone","good","gown","grab","gram","gray","grid","grin","grip","grit","grog","grow","grub","gulp","gulf","gull","gums",
+"hail","hair","half","hall","halt","hand","hang","hard","harm","harp","hart","hate","haul","have","hawk","haze","head","heal","heap","hear","heat","heel","held","hell","helm","help","herb","herd","here","hero","hide","high","hill","hint","hire","hiss","hits","hive","hoax","hold","hole","holy","home","hone","honk","hood","hook","hoop","hope","horn","hose","host","hour","huge","hull","hunt","hurl","hurt","hush",
+"icon","idea","idle","inch","into","iron","isle","itch","item",
+"jail","jazz","jeep","jerk","jest","jets","jewel","join","joke","jolt","jump","june","junk","jury","just",
+"keen","keep","kept","kick","kids","kill","kind","king","kiss","kite","kiwi","knee","knew","knit","knot","know",
+"lace","lack","lady","lake","lamb","lamp","land","lane","lap","lard","lash","last","late","laugh","lava","lawn","laws","lays","lazy","lead","leaf","leak","lean","leap","leek","left","legs","lend","lens","lent","less","liar","lick","lid","life","lift","like","lime","limp","line","link","lion","lips","list","live","load","loaf","loan","lock","loft","log","lone","long","look","loom","loop","loose","lord","lose","loss","lost","lots","loud","love","luck","lump","lung","lure","lush",
+"made","mage","maid","mail","main","make","male","mall","malt","mama","mane","many","maps","mare","mark","mars","mart","mask","mass","mast","mate","math","maze","meal","mean","meat","meek","meet","meld","melt","memo","mend","menu","meow","mere","mesa","mesh","mess","mice","mild","mile","milk","mill","mime","mind","mine","mint","miss","mist","mite","moan","mock","mode","mole","mold","moll","molt","mom","monk","mood","moon","moor","mop","more","morn","mosh","moss","most","moth","move","much","muck","muds","muff","mug","mule","mull","mums","muse","mush","must","mute","mutt",
+"nail","name","nape","naps","narc","nave","navy","near","neat","neck","need","nest","nets","news","next","nice","nick","nigh","nine","nips","node","noel","none","nook","noon","nope","norm","nose","note","noun","nuns","nurse","nuts",
+"oaks","oars","oath","oats","obey","odds","ode","odor","off","ogle","ogre","ohms","oils","oily","okay","okra","old","omen","omit","once","ones","only","onto","onyx","oops","ooze","opal","open","opts","oral","ores","orgy","orig","orzo","oven","over","owed","owes","owls","owns",
+"pace","pack","pact","pads","page","paid","pail","pain","pair","pale","pall","palm","pane","pang","pans","pant","papa","pare","park","pars","part","pass","past","pate","path","pats","pave","paws","peak","peal","pear","peas","peat","peck","peek","peel","peep","peer","pegs","pelt","pens","pent","peon","perk","perm","pest","pets","pew","phew","pick","pics","pie","pier","pies","pigs","pile","pill","pine","ping","pink","pins","pint","pion","pipe","pips","piss","pit","pith","pity","plod","plop","plot","plow","ploy","plug","plum","plus","pods","poem","poet","poke","pole","poll","pond","pong","pool","poor","pope","pore","pork","port","pose","posh","post","pots","pouf","pour","pout","pram","pray","prep","prey","prig","prim","pry","puck","puff","pull","pulp","puma","pump","punk","puns","punt","pup","pure","purr","push","putt","pyre",
+"quad","quay","quit","quiz",
+"race","rack","rage","raid","rail","rain","rake","ram","ramp","rang","rank","rant","rap","rapt","rare","rash","rat","rate","rats","rave","rays","raze","read","real","ream","reap","rear","reb","red","redo","reed","reef","reel","rein","rely","rem","rent","rep","rest","ribs","rice","rich","rick","ride","rids","rife","rift","rig","rill","rim","rime","rims","ring","riot","rip","ripe","rips","rise","risk","rite","ritz","rival","road","roam","roar","robe","robs","rock","rod","rode","rods","rogue","role","roll","roof","rook","room","root","rope","rosa","rose","rosy","rot","rote","rots","rough","round","route","rout","rove","row","rows","royal","rub","rube","rubs","ruby","rude","rue","ruff","rug","rugs","ruin","rule","rum","rump","run","rung","runs","runt","rural","rush","rust","rut","ruts",
+"sack","sad","safe","saga","sage","said","sail","sake","sale","salt","same","sand","sane","sang","sank","sap","sari","sash","sat","save","saw","say","says","scab","scam","scan","scar","scum","sea","seal","seam","sear","seas","seat","sect","see","seed","seek","seem","seen","seep","seer","sees","self","sell","semi","send","sent","serf","set","sets","sew","sews","sex","shack","shad","sham","shay","shed","shh","ship","shod","shoe","shoo","shop","shot","show","shun","shut","shy","sick","side","sift","sigh","sign","silk","sill","silo","silt","sin","sing","sink","sip","sir","sire","sis","sit","site","sits","six","size","skate","skein","skew","ski","skid","skim","skin","skip","skit","skull","sky","slab","slag","slam","slap","slat","sled","sleek","sleep","sleet","slept","slice","slick","slid","slim","slip","slit","slot","slow","slug","slum","slur","sly","smack","small","smart","smash","smear","smell","smelt","smile","smirk","smith","smock","smoke","smug","smut","snack","snag","snail","snake","snap","snare","snarl","sneak","sneer","snip","snipe","snob","snoop","snore","snort","snout","snow","snub","snug","soak","soap","soar","sob","sober","sock","soda","sofa","soft","soil","solar","sold","sole","solo","solve","some","son","song","sons","soon","soot","sop","sore","sort","soul","soup","sour","sow","sown","spa","space","spade","span","spar","spat","speak","spear","spec","speed","spell","spend","spent","spice","spill","spin","spine","spit","spite","spoke","spoof","spool","spoon","sport","spot","spout","spray","spry","spun","spur","spy","squad","squat","squeak","squid","stab","stack","staff","stage","stain","stair","stake","stale","stalk","stall","stamp","stand","star","stare","stark","start","stash","state","stat","stay","stead","steak","steal","steam","steed","steel","steep","steer","stem","step","stern","stick","stiff","still","sting","stink","stint","stir","stock","stole","stomp","stone","stood","stool","stoop","stop","store","storm","story","stove","strap","straw","stray","stream","street","stress","stretch","strew","strict","stride","strike","string","strip","stripe","stroll","strong","strut","stub","stuck","stud","study","stuff","stump","stun","stung","stunt","style","sub","such","suck","sue","suede","sugar","suit","suite","sulfur","sulk","sullen","sum","sun","sung","sunk","sunny","super","supper","sure","surf","surge","surly","surrey","survey","sushi","swab","swag","swain","swallow","swam","swamp","swan","swap","swarm","sway","swear","sweat","sweep","sweet","swell","swept","swift","swim","swine","swing","swipe","swirl","switch","swollen","swoon","swoop","sword","swore","sworn","swung",
+"tab","table","tack","tacky","tact","tail","take","tale","talk","tall","tally","tame","tamp","tan","tang","tank","tap","tape","taps","tare","tarn","tart","task","taste","tasty","tat","tattoo","taught","taunt","tawny","tax","taxi","tea","teach","teak","teal","team","tear","tease","tech","teem","teen","tell","temper","temple","tempo","tempt","ten","tend","tenor","tense","tent","term","tern","test","text","than","thank","that","thaw","the","their","them","theme","then","there","these","they","thick","thief","thigh","thin","thing","think","third","this","thorn","those","though","thought","thousand","threat","three","threw","thrift","thrill","thrive","throat","throne","throng","throw","thrown","thrust","thumb","thump","thus","tick","ticket","tide","tidy","tie","tied","tier","ties","tiger","tight","tile","till","tilt","time","timid","tin","tine","tinge","tint","tiny","tip","tips","tire","tired","tissue","title","toad","toast","today","toe","toes","toil","told","toll","tomb","tome","tone","tongue","tonic","tons","tool","tooth","top","topic","topping","tops","torch","tore","torn","tort","toss","total","touch","tough","tour","tow","toward","towel","tower","town","toy","toys","trace","track","trade","trail","train","trait","tram","trap","trash","tray","tread","treat","tree","trek","tremble","trend","trial","tribe","trick","tried","tries","trim","trio","trip","trod","troop","trot","trouble","trout","truce","truck","true","truly","trump","trunk","trust","truth","try","tube","tuck","tug","tulip","tumble","tuna","tune","tunnel","turf","turkey","turn","tusk","tutor","tutu","tux","tweed","twin","twine","twirl","twist","two","type",
+"udder","ugh","ugly","ulcer","ultra","umpire","unable","uncle","under","undue","unease","unfold","union","unique","unit","unite","unity","until","up","upon","upper","upset","urban","urge","urgent","urn","us","use","used","user","uses","usual","utility",
+"vain","vale","valid","valley","value","vamp","van","vane","vapid","vapor","varied","vary","vase","vast","vat","vault","veal","veer","vegan","veil","vein","velvet","vendor","venom","vent","venue","verb","verge","verse","very","vest","vet","veto","via","vial","vibe","vice","video","view","vigil","vigor","villa","vine","vinyl","viola","violin","viper","viral","visa","vise","vision","visit","vital","vivid","vocal","vodka","vogue","voice","void","volt","vote","vow",
+"wade","wafer","wage","wager","wagon","waist","wait","wake","walk","wall","walnut","wand","wane","want","war","ward","warm","warn","warp","wart","wash","wasp","waste","watch","water","watt","wave","wavy","wax","way","ways","weak","weal","wealth","wear","weave","web","wed","weed","week","weep","weigh","weird","well","welsh","wench","wend","went","wept","west","wet","whale","wharf","what","wheat","wheel","whelp","when","where","which","whiff","while","whim","whine","whip","whir","whirl","whisk","white","who","whole","whom","whose","why","wick","wide","width","wield","wife","wild","will","win","wind","wine","wing","wink","win","winter","wipe","wire","wise","wish","wisp","wit","witch","with","witty","woe","woke","wolf","woman","women","won","wonder","wood","wool","word","work","world","worm","worn","worry","worse","worth","wound","woven","wow","wrap","wreck","wren","wring","wrist","write","wrong","wrote","wry",
+"xray","yacht","yak","yam","yank","yard","yarn","yawn","year","yeast","yell","yellow","yes","yet","yield","yoga","yoke","yolk","you","young","your","youth","yule",
+"zap","zeal","zebra","zen","zero","zest","zig","zip","zone","zoom",
+/* 5 letters */
+"about","above","abuse","actor","acute","adapt","admit","adopt","adult","after","again","agent","agree","ahead","alarm","album","alert","alike","alive","allow","alone","along","aloud","alpha","altar","alter","amber","amend","among","ample","amuse","angel","anger","angle","angry","ankle","apart","apple","apply","arena","argue","arise","armed","armor","aroma","arrow","aside","asset","atlas","attic","audio","audit","avoid","awake","award","aware","awful",
+"bacon","badge","badly","bagel","baker","balmy","banjo","baron","basal","basil","basin","basis","batch","baton","beach","beard","beast","beech","beefy","began","begin","begun","being","belly","below","bench","bend","berry","beset","betty","bevel","bible","bid","biker","billy","bind","bingo","biography","bird","birth","bison","bite","bitter","black","blade","blame","blank","blast","blaze","bleak","bleed","blend","bless","blind","blink","bliss","blitz","block","blond","blood","bloom","blown","blues","bluff","blunt","blurb","blurt","blush","board","boast","boat","bobby","bode","body","bogus","boil","bold","bolt","bomb","bond","bone","bonus","book","boom","boost","boot","booth","border","bore","born","borrow","boss","both","bother","bottle","bottom","bought","bounce","bound","bounty","bow","bowl","box","boy","brace","brag","braid","brain","brake","branch","brand","brass","brave","bread","break","breast","breath","breeze","brick","bride","bridge","brief","bright","bring","brink","brisk","broad","broke","bronze","brook","broom","brother","brown","brush","bubble","bucket","buckle","budget","buffer","buggy","bulb","bulk","bull","bump","bunch","bundle","bunk","bunny","burden","burn","burst","bury","bus","bush","bust","busy","but","butter","button","buy","buyer","buzz",
+"cabin","cable","cache","cactus","cage","cake","calm","camel","camera","camp","canal","cancel","cancer","candle","candy","cane","canvas","cap","cape","capital","capsule","car","carbon","card","care","career","carpet","carry","cart","carve","case","cash","casino","cast","castle","casual","cat","catch","cater","cattle","caught","cause","cave","cease","cedar","ceiling","cell","cent","center","chain","chair","chalk","champ","chance","change","chant","chaos","chapel","charge","charm","chart","chase","chat","cheap","check","cheek","cheer","cheese","chef","chess","chest","chew","chick","chief","child","chill","chip","choice","choose","chop","chord","chore","chorus","chose","chosen","chuck","chunk","church","cider","cinema","circle","circus","cite","citizen","city","civil","claim","clap","class","claw","clay","clean","clear","clerk","clever","click","client","cliff","climb","cling","clinic","clip","clock","close","cloth","cloud","club","clue","clumsy","coach","coast","coat","code","coffee","coil","coin","cold","collar","collect","colony","color","column","comb","combat","come","comedy","comic","comma","common","compact","company","compare","compass","compete","compile","complex","compose","compound","compute","concert","condo","cone","confirm","conflict","confuse","congress","connect","consent","consider","consist","console","constant","consult","contact","contain","content","contest","context","control","convert","cook","cookie","cool","cope","copper","copy","cord","core","cork","corn","corner","correct","cost","costly","couch","could","count","county","couple","course","court","cousin","cover","crack","craft","crane","crash","crawl","crazy","cream","create","credit","creek","creep","crew","crib","crime","crisis","crisp","critic","cross","crowd","crown","crucial","cruel","crush","cry","crystal","cube","cucumber","cuddle","cue","cuff","cult","cup","cure","curious","curl","current","curtain","curve","custom","cut","cute","cycle",
+"dad","daily","dairy","daisy","damage","dance","danger","dare","dark","dash","data","date","daughter","dawn","day","dead","deal","dealer","dear","death","debate","debt","decade","decide","deck","declare","decline","deed","deep","deer","defeat","defend","define","degree","delay","delete","delight","deliver","demand","demo","dense","deny","depart","depend","deposit","depth","deputy","derive","describe","desert","design","desire","desk","despite","detail","detect","develop","device","devil","devote","dial","diamond","diary","dice","die","diet","differ","dig","digital","dignity","dill","dim","dime","dine","dinner","dip","direct","dirt","dirty","disco","dish","disk","dismiss","display","distance","distinct","disturb","ditch","dive","divide","divine","dock","doctor","dog","doll","dollar","domain","donate","done","donor","door","dose","dot","double","doubt","dove","down","dozen","draft","drag","drain","drama","draw","dream","dress","drift","drill","drink","drive","drop","drove","drown","drum","dry","dual","duck","due","dug","dull","dump","dust","duty","dwarf","dwell","dying","dynamic",
+"each","eager","eagle","early","earn","earth","ease","easily","east","easy","eat","echo","edge","edit","editor","effect","effort","egg","eight","either","elbow","elder","elect","elegant","element","elephant","elite","else","email","embark","embrace","emerge","emit","emotion","empire","employ","empty","enable","end","enemy","energy","engage","engine","english","enjoy","enough","ensure","enter","entire","entry","envy","episode","equal","equip","era","erase","error","escape","essay","essential","estate","estimate","ethics","even","evening","event","every","evidence","evil","exact","exam","examine","example","exceed","except","exchange","excite","excuse","exercise","exhaust","exhibit","exist","exit","expand","expect","expert","explain","explode","explore","export","expose","express","extend","extra","extreme","eye",
+"face","fact","factor","fade","fail","faint","fair","faith","fall","false","fame","family","famous","fancy","far","farm","farmer","fashion","fast","fat","fatal","fate","father","fault","favor","fear","feast","feather","feature","february","fee","feed","feel","fellow","felt","female","fence","ferry","festival","fetch","fever","few","fiber","fiction","field","fierce","fifth","fifty","fight","figure","file","fill","film","final","finance","find","fine","finger","finish","fire","firm","first","fish","fist","fit","fitness","five","fix","flag","flame","flash","flat","flavor","fleet","flesh","flex","flight","fling","flint","flip","float","flock","flood","floor","flour","flow","flower","fluid","flush","fly","focus","fog","fold","folk","follow","fond","food","fool","foot","for","force","forest","forget","fork","form","formal","format","former","forth","fortune","forty","forum","forward","found","four","fourth","frame","frank","free","freeze","french","fresh","friday","friend","fright","frog","from","front","frost","fruit","fuel","full","fun","fund","funny","fur","furnace","fury",
+"gain","gala","galaxy","gallery","game","gap","garage","garden","garlic","gas","gate","gather","gave","gay","gear","gem","gender","gene","general","genius","gentle","gently","get","ghost","giant","gift","girl","give","given","glad","glance","glass","glee","glen","glide","globe","gloom","glory","glove","glow","glue","goal","goat","god","gold","golden","golf","gone","good","gorge","gospel","gossip","got","govern","grab","grace","grade","grain","grand","grant","grape","graph","grasp","grass","grave","gray","great","greed","green","greet","grey","grid","grief","grin","grind","grip","grit","groan","grocery","ground","group","grove","grow","growth","guard","guess","guest","guide","guilt","guitar","gulf","gum","gun","gut","guy",
+"habit","hair","half","hall","hand","handle","hang","happen","happy","hard","harm","harp","harvest","has","hat","hate","have","hawk","hay","hazard","head","heal","health","healthy","hear","heart","heat","heaven","heavy","heel","height","held","hell","hello","help","hence","her","herb","here","hero","hers","hey","hidden","hide","high","hill","hint","hire","his","history","hit","hobby","hold","hole","holiday","hollow","holy","home","honest","honey","honor","hope","horizon","horn","horse","hospital","host","hotel","hour","house","how","however","huge","human","humor","hunt","hurry","hurt","husband","hush","hut",
+"ice","icon","idea","ideal","identify","idle","if","ignore","ill","image","imagine","impact","imply","import","impose","impress","improve","in","inch","incident","include","income","indeed","index","indicate","indoor","infant","infect","inform","initial","injury","ink","inner","input","insect","inside","insight","insist","inspect","inspire","install","instance","instead","instrument","insult","intend","intense","intent","interest","internal","internet","into","invent","invest","invite","involve","iron","island","issue","it","item","its",
+"jacket","jail","january","jar","jaw","jazz","jeans","jeep","jelly","jet","jewel","job","join","joint","joke","jolly","journey","joy","judge","juice","july","jump","june","jungle","junior","jury","just",
+"keen","keep","kept","key","kick","kid","kill","kind","king","kiss","kitchen","kite","knee","knew","knife","knight","knit","knock","know","known",
+"label","labor","lack","ladder","lady","lake","lamp","land","lane","language","large","last","late","laugh","launch","law","lawn","lawyer","lay","layer","lazy","lead","leader","leaf","league","lean","learn","least","leather","leave","lecture","left","leg","legal","lemon","lend","length","lens","less","lesson","let","letter","level","liar","liberal","liberty","library","license","lid","lie","life","lift","light","like","likely","limb","limit","line","link","lion","lip","liquid","list","listen","liter","little","live","lively","load","loan","local","locate","lock","log","logic","lone","long","look","loose","lord","lose","loss","lost","lot","loud","love","low","loyal","luck","lunch","lung",
+"machine","mad","made","magic","mail","main","major","make","male","mall","man","manage","manner","many","map","march","margin","marine","mark","market","marry","mask","mass","master","match","mate","math","matter","may","maybe","mayor","meal","mean","meant","measure","meat","media","medical","medium","meet","member","memory","men","mental","mention","menu","mere","merit","mess","message","metal","meter","method","middle","might","mild","mile","milk","mill","mind","mine","mineral","minimum","minor","minute","mirror","miss","mission","mistake","mix","mode","model","modern","modest","mom","moment","money","monitor","month","mood","moon","moral","more","morning","mortgage","most","mostly","mother","motion","motor","mount","mouse","mouth","move","movie","much","multiple","murder","muscle","museum","music","must","mutual","my","myself",
+"nail","naked","name","narrow","nation","native","natural","nature","near","nearly","neat","neck","need","needle","negative","neighbor","neither","nerve","nest","net","network","never","new","news","next","nice","night","nine","no","noble","nod","noise","none","noon","nor","normal","north","nose","not","note","nothing","notice","notion","novel","now","number","nurse","nut",
+"oak","oar","oath","object","oblige","observe","obtain","obvious","ocean","odd","of","off","offer","office","officer","official","often","oil","okay","old","on","once","one","only","onto","open","opera","opinion","oppose","option","or","orange","orbit","order","ordinary","organ","origin","other","ought","our","out","outer","output","outside","oven","over","own","owner",
+"pace","pack","page","pain","paint","pair","palace","pale","pan","panel","panic","paper","parent","park","part","party","pass","past","path","patient","pattern","pause","pay","peace","peach","peak","peanut","pear","pedal","pen","pencil","people","pepper","per","perfect","perform","perhaps","period","permit","person","pet","phase","phone","photo","phrase","physical","piano","pick","picnic","picture","piece","pig","pile","pilot","pin","pine","pink","pint","pipe","pitch","pity","place","plain","plan","plane","planet","plant","plate","play","player","please","plenty","plot","plug","plum","plus","pocket","poem","poet","point","polar","police","policy","polite","poll","pond","pool","poor","pop","popular","pork","port","pose","position","positive","possess","post","pot","potato","pound","pour","powder","power","praise","pray","precise","predict","prefer","prepare","present","press","pressure","pretty","prevent","price","pride","priest","prime","print","prior","prison","private","prize","probably","problem","process","produce","product","profile","profit","program","project","promise","prompt","proof","proper","property","propose","protect","proud","prove","provide","public","pull","pulse","pump","punch","punish","pupil","pure","purple","purpose","pursue","push","put",
+"quality","quarter","queen","question","quick","quiet","quit","quite",
+"race","rack","radio","rail","rain","raise","rally","ranch","random","range","rank","rapid","rare","rate","rather","raw","ray","reach","read","ready","real","really","reason","rebel","recall","recent","recipe","record","red","reduce","refer","reflect","reform","refuse","regard","region","regret","regular","reject","relate","release","relief","rely","remain","remark","remember","remind","remote","remove","rent","repair","repeat","replace","reply","report","request","require","rescue","research","reserve","resist","resolve","resort","resource","respect","respond","rest","result","retire","return","reveal","revenue","review","reward","rice","rich","ride","right","rigid","ring","rise","risk","river","road","roast","rob","rock","role","roll","roof","room","root","rope","rose","rough","round","route","routine","row","royal","rub","rude","rug","rule","run","rural","rush",
+"sacred","sad","safe","sail","salary","sale","salt","same","sample","sand","sat","save","say","scale","scan","scarce","scare","scene","scheme","school","science","scope","score","scout","scrap","scream","screen","screw","script","sea","seal","search","season","seat","second","secret","section","secure","see","seed","seek","seem","segment","select","self","sell","send","senior","sense","sentence","separate","series","serious","serve","session","set","settle","seven","several","severe","shade","shadow","shake","shall","shame","shape","share","sharp","she","sheep","sheet","shelf","shell","shelter","shield","shift","shine","ship","shirt","shock","shoe","shoot","shop","shore","short","shot","should","shout","show","shower","shut","sick","side","sight","sign","signal","silence","silk","silly","silver","similar","simple","since","sing","single","sink","sir","sister","sit","site","situation","six","size","skate","sketch","ski","skill","skin","skirt","sky","sleep","slice","slide","slight","slip","slope","slow","small","smart","smell","smile","smoke","smooth","snake","snap","snow","so","soap","social","society","sock","soft","soil","solar","soldier","solid","solve","some","son","song","soon","sorry","sort","soul","sound","soup","source","south","space","spare","speak","special","specific","speech","speed","spell","spend","sphere","spill","spin","spirit","spite","split","spoke","sport","spot","spread","spring","square","stable","staff","stage","stain","stair","stake","stand","star","stare","start","state","station","stay","steady","steak","steal","steam","steel","steep","steer","stem","step","stick","still","sting","stock","stomach","stone","stood","stop","store","storm","story","stove","straight","strange","strategy","stream","street","stress","stretch","strict","strike","string","strip","stroke","strong","struggle","student","studio","study","stuff","stupid","style","subject","submit","subtle","suburb","such","sudden","suffer","sugar","suggest","suit","summer","sun","super","supply","support","suppose","sure","surface","surge","surprise","surround","survey","survive","suspect","swear","sweat","sweep","sweet","swim","swing","switch","sword","symbol","system",
+"table","tackle","tail","take","tale","talk","tall","tank","tap","tape","target","task","taste","tax","tea","teach","team","tear","tech","tell","temper","temple","ten","tend","tennis","tense","tent","term","terrible","test","text","than","thank","that","the","their","them","theme","then","theory","there","these","they","thick","thief","thin","thing","think","third","this","though","thought","thousand","threat","three","throat","through","throw","thumb","thunder","thus","ticket","tide","tidy","tie","tight","tile","till","time","tin","tiny","tip","tire","tired","title","to","toast","today","toe","together","toilet","told","tomato","tomorrow","ton","tone","tongue","tonight","too","took","tool","tooth","top","topic","total","touch","tough","tour","toward","towel","tower","town","toy","trace","track","trade","traffic","trail","train","trait","transfer","trap","travel","tray","tread","treasure","treat","tree","trend","trial","tribe","trick","tried","trim","trip","troop","trouble","truck","true","truly","trunk","trust","truth","try","tube","tune","tunnel","turn","twice","twin","two","type","typical",
+"ugly","ultimate","unable","uncle","under","unfair","uniform","union","unique","unit","unite","unity","until","up","upon","upper","upset","urban","urge","urgent","use","used","useful","user","usual","utility",
+"vacation","valid","valley","value","van","vast","vegetable","vehicle","vendor","venture","verb","very","vessel","vet","via","victim","victory","video","view","village","violin","virtue","virus","visible","vision","visit","visual","vital","vivid","voice","volume","vote",
+"wage","wait","wake","walk","wall","want","war","warm","warn","wash","waste","watch","water","wave","way","weak","wealth","wear","weather","web","wedding","week","weep","weigh","weight","weird","welcome","well","west","wet","whale","what","wheat","wheel","when","where","which","while","whip","white","who","whole","whom","whose","why","wide","width","wife","wild","will","win","wind","window","wine","wing","winter","wipe","wire","wise","wish","with","within","without","witness","wolf","woman","women","wonder","wood","wool","word","work","world","worry","worth","would","wound","wrap","wreck","wrist","write","writer","wrong",
+"yard","year","yellow","yes","yet","yield","you","young","your","youth",
+"zero","zone","zoo",
+/* 6 letters */
+"absent","absorb","accent","accept","access","accuse","achieve","acid","across","action","active","actual","adapt","add","address","admit","adopt","adult","advice","advise","affair","affect","afford","afraid","agency","agenda","agent","agree","ahead","alarm","album","alert","alike","alive","allow","almost","alone","along","aloud","alpha","already","also","alter","always","amaze","amber","ambition","amount","amuse","analyse","analysis","ancient","anger","angle","angry","animal","announce","annual","another","answer","anxiety","anyone","anyway","apart","apology","appeal","appear","apple","apply","appoint","approve","april","arch","area","argue","arise","armed","armor","around","arrange","arrest","arrive","arrow","art","article","artist","ashamed","aside","asleep","aspect","assess","asset","assign","assist","assume","assure","athlete","atom","attack","attempt","attend","attitude","attract","auction","audio","audit","august","aunt","author","auto","autumn","avenue","average","avoid","awake","award","aware","awful","awkward",
+"baby","back","badge","badly","bag","bake","balance","ball","band","bank","bar","bare","bargain","barrel","barrier","base","basic","basket","bath","battle","bay","beach","beam","bean","bear","beard","beast","beat","beauty","become","bed","bedroom","bee","beef","beer","before","began","begin","behalf","behave","behind","being","belief","bell","belong","below","belt","bench","bend","benefit","berry","beside","best","bet","better","between","beyond","bicycle","bid","big","bill","billion","bind","bird","birth","bit","bite","bitter","black","blade","blame","blank","blast","blend","bless","blind","block","blood","blow","blue","board","boat","body","boil","bold","bolt","bomb","bond","bone","bonus","book","boom","boost","boot","border","bore","born","borrow","boss","both","bottle","bottom","bought","bound","bowl","box","boy","brain","branch","brand","brave","bread","break","breath","breeze","brick","bridge","brief","bright","bring","broad","broke","brook","broom","brother","brown","brush","bubble","bucket","budget","buffer","build","bulb","bulk","bull","bump","bunch","burden","burn","burst","bury","bus","bush","business","busy","but","butter","button","buy","buyer","buzz",
+"cabin","cable","cage","cake","calculate","call","calm","camera","camp","can","canal","cancel","cancer","candle","candy","cap","capable","capital","captain","capture","car","carbon","card","care","career","careful","carpet","carry","cart","case","cash","cast","castle","casual","cat","catch","cattle","cause","cease","ceiling","celebrate","cell","center","central","century","certain","chain","chair","chalk","challenge","chamber","chance","change","channel","chaos","chapter","charge","charm","chart","chase","cheap","check","cheek","cheer","cheese","chef","chemical","chest","chew","chick","chief","child","chip","choice","choose","chop","chord","chorus","chose","chosen","christmas","church","circle","circus","cite","citizen","city","civil","claim","clap","class","claw","clay","clean","clear","clerk","clever","click","client","cliff","climate","climb","clinic","clip","clock","close","cloth","clothes","cloud","club","clue","coach","coal","coast","coat","code","coffee","coin","cold","collar","collect","college","colony","color","column","comb","combat","come","comedy","comfort","comic","command","comment","common","compact","company","compare","compete","compile","complex","compose","compound","compute","computer","concept","concern","concert","conclude","condition","conduct","conference","confirm","conflict","confuse","congress","connect","consent","consider","consist","console","constant","consult","contact","contain","content","contest","context","control","convert","cook","cookie","cool","cope","copy","cord","core","cork","corn","corner","correct","cost","couch","could","count","county","couple","courage","course","court","cousin","cover","crack","craft","crane","crash","crawl","crazy","cream","create","credit","creek","crew","crime","crisis","crisp","critic","crop","cross","crowd","crown","crucial","cruel","crush","cry","crystal","cube","culture","cup","cure","curious","current","curtain","curve","custom","cut","cute","cycle",
+"daily","dairy","damage","dance","danger","dare","dark","data","date","daughter","dawn","day","dead","deal","dear","death","debate","debt","decade","decide","deck","declare","decline","deep","deer","defeat","defend","define","degree","delay","delete","delight","deliver","demand","democracy","dense","deny","depart","depend","deposit","depth","deputy","derive","describe","desert","design","desire","desk","despite","detail","detect","develop","device","devil","devote","dial","diamond","diary","dice","die","diet","differ","difficult","digital","dignity","dim","dine","dinner","dip","direct","dirt","dirty","disappear","disaster","discipline","discover","discuss","disease","dish","disk","display","distance","distinct","distribute","district","disturb","ditch","dive","divide","divine","dock","doctor","document","dog","doll","dollar","domain","donate","done","door","dose","dot","double","doubt","dove","down","dozen","draft","drag","drain","drama","draw","dream","dress","drift","drill","drink","drive","drop","drove","drown","drum","dry","duck","due","dull","dump","during","dust","duty","dwarf","dwell","dying","dynamic",
+"each","eager","eagle","early","earn","earth","ease","easily","east","easy","eat","echo","edge","edit","editor","educate","effect","effort","egg","eight","either","elbow","elder","elect","elegant","element","elephant","elite","else","email","embrace","emerge","emotion","empire","employ","empty","enable","end","enemy","energy","engage","engine","english","enjoy","enough","ensure","enter","entire","entry","envy","episode","equal","equip","era","erase","error","escape","especially","essay","essential","estate","estimate","ethics","even","evening","event","every","evidence","evil","exact","exam","examine","example","exceed","except","exchange","excite","excuse","exercise","exhaust","exhibit","exist","exit","expand","expect","expert","explain","explode","explore","export","expose","express","extend","extra","extreme","eye",
+"face","fact","factor","fade","fail","faint","fair","faith","fall","false","fame","family","famous","fancy","far","farm","farmer","fashion","fast","fat","fatal","fate","father","fault","favor","fear","feast","feature","february","fee","feed","feel","fellow","felt","female","fence","ferry","festival","fetch","fever","few","fiber","fiction","field","fierce","fifth","fifty","fight","figure","file","fill","film","final","finance","find","fine","finger","finish","fire","firm","first","fish","fist","fit","fitness","five","fix","flag","flame","flash","flat","flavor","fleet","flesh","flex","flight","fling","flip","float","flock","flood","floor","flour","flow","flower","fluid","flush","fly","focus","fog","fold","folk","follow","fond","food","fool","foot","for","force","forest","forget","fork","form","formal","format","former","forth","fortune","forty","forum","forward","found","four","fourth","frame","frank","free","freeze","french","fresh","friday","friend","fright","frog","from","front","frost","fruit","fuel","full","fun","fund","funny","fur","furnace","fury",
+"gain","gala","galaxy","gallery","game","gap","garage","garden","garlic","gas","gate","gather","gave","gay","gear","gem","gender","gene","general","genius","gentle","gently","get","ghost","giant","gift","girl","give","given","glad","glance","glass","glee","glide","globe","gloom","glory","glove","glow","glue","goal","goat","god","gold","golden","golf","gone","good","gorge","gospel","gossip","got","govern","grab","grace","grade","grain","grand","grant","grape","graph","grasp","grass","grave","gray","great","greed","green","greet","grey","grid","grief","grin","grind","grip","grit","groan","grocery","ground","group","grove","grow","growth","guard","guess","guest","guide","guilt","guitar","gulf","gum","gun","gut","guy",
+/* 7 letters */
+"ability","absence","academy","account","accused","achieve","acquire","address","advance","against","airline","airport","alcohol","alleged","already","amazing","america","amount","analyse","ancient","another","anxiety","anybody","anymore","anyone","anyway","apology","apparent","appeal","appear","apply","appoint","approach","approve","april","architect","area","argue","arise","around","arrange","arrest","arrive","article","artist","ashamed","aside","asleep","aspect","assault","assert","assess","asset","assign","assist","assume","assure","athlete","attempt","attend","attitude","attract","auction","audience","author","authority","autumn","available","average","avoid","awake","award","aware","awful","awkward",
+"back","background","bacteria","badge","balance","ball","band","bank","bar","bare","bargain","barrel","barrier","base","basic","basket","bath","battle","bay","beach","beam","bean","bear","beard","beast","beat","beauty","become","bed","bedroom","bee","beef","beer","before","began","begin","behalf","behave","behind","being","belief","bell","belong","below","belt","bench","bend","benefit","berry","beside","best","bet","better","between","beyond","bicycle","bid","big","bill","billion","bind","bird","birth","bit","bite","bitter","black","blade","blame","blank","blast","blend","bless","blind","block","blood","blow","blue","board","boat","body","boil","bold","bolt","bomb","bond","bone","bonus","book","boom","boost","boot","border","bore","born","borrow","boss","both","bottle","bottom","bought","bound","bowl","box","boy","brain","branch","brand","brave","bread","break","breath","breeze","brick","bridge","brief","bright","bring","broad","broke","brook","broom","brother","brown","brush","bubble","bucket","budget","buffer","build","bulb","bulk","bull","bump","bunch","burden","burn","burst","bury","bus","bush","business","busy","but","butter","button","buy","buyer","buzz",
+]);
+const LETTER_VALUES = {A:1,B:3,C:3,D:2,E:1,F:4,G:2,H:4,I:1,J:8,K:5,L:1,M:3,N:1,O:1,P:3,Q:10,R:1,S:1,T:1,U:1,V:4,W:4,X:8,Y:4,Z:10};
+const BAG = "AAAAAAAAABBCCDDDDEEEEEEEEEEEEFFGGGHHIIIIIIIIIJKLLLLMMNNNNNNOOOOOOOOPPQRRRRRRSSSSTTTTTTUUUUVVWWXYYZ";
+const RING_N = 12, ROUND_SECONDS = 120, MIN_LEN = 3;
+
+/* ---------- state ---------- */
+const $ = (id) => document.getElementById(id);
+const state = {
+  phase: "title",           // title | play | over
+  ring: [],                 // [{letter, id}] in ring order
+  rot: 0,                   // ring rotation in degrees
+  sel: [],                  // indices into ring, in selection order
+  score: 0, best: 0, chain: 0, chainLen: 0,
+  prevWord: "", words: [],  // found words [{word, pts}]
+  timeLeft: ROUND_SECONDS,
+  timer: null, hintTiles: [],
+};
+try { state.best = parseInt(localStorage.getItem("letterloop-best") || "0", 10) || 0; } catch (e) { state.best = 0; }
+let nextId = 1;
+
+function drawLetter() { return BAG[Math.floor(Math.random() * BAG.length)]; }
+function newRing() {
+  let ring;
+  do {
+    ring = Array.from({ length: RING_N }, () => ({ letter: drawLetter(), id: nextId++ }));
+  } while (ring.filter((t) => "AEIOU".includes(t.letter)).length < 3);
+  return ring;
+}
+function currentWord() { return state.sel.map((i) => state.ring[i].letter).join(""); }
+function mult() { return Math.min(1 + state.chainLen, 5); }
+function scoreOf(word) {
+  let base = 0;
+  for (const ch of word) base += LETTER_VALUES[ch] || 1;
+  return (base + word.length) * mult();
+}
+function canForm(word, letters) {
+  const pool = {};
+  for (const ch of letters) pool[ch] = (pool[ch] || 0) + 1;
+  for (const ch of word) { if (!pool[ch]) return false; pool[ch]--; }
+  return true;
+}
+function chainOk(word) {
+  if (!state.prevWord) return true;
+  return word[0] === state.prevWord[state.prevWord.length - 1];
+}
+function findHint() {
+  const letters = state.ring.map((t) => t.letter).join("");
+  let bestWord = "";
+  for (const w of WORDS) {
+    if (w.length < MIN_LEN || w.length > RING_N) continue;
+    if (!chainOk(w.toUpperCase())) continue;
+    if (canForm(w.toUpperCase(), letters) && w.length > bestWord.length) bestWord = w;
+  }
+  return bestWord.toUpperCase();
+}
+function hintTilesFor(word) {
+  const used = new Set(), out = [];
+  for (const ch of word) {
+    const i = state.ring.findIndex((t, idx) => t.letter === ch && !used.has(idx) && !state.sel.includes(idx));
+    if (i < 0) return [];
+    used.add(i); out.push(i);
+  }
+  return out;
+}
+
+/* ---------- render ---------- */
+function render() {
+  $("score").textContent = state.score;
+  $("best").textContent = Math.max(state.best, state.score);
+  $("time").textContent = Math.max(0, Math.ceil(state.timeLeft));
+  $("words").textContent = state.words.length;
+  $("timerfill").style.width = (100 * state.timeLeft / ROUND_SECONDS) + "%";
+  const w = currentWord();
+  const wordEl = $("word");
+  wordEl.textContent = w || "tap letters";
+  wordEl.classList.toggle("empty", !w);
+  $("chain").textContent = state.chainLen > 0 ? "chain x" + mult() + "  (" + state.chainLen + " in a row)" : "";
+  $("need").textContent = state.prevWord
+    ? "next word must start with  " + state.prevWord[state.prevWord.length - 1]
+    : "first word: any letter";
+  const ringEl = $("ring");
+  ringEl.style.transform = "rotate(" + state.rot + "deg)";
+  // rebuild tiles (cheap at this size, keeps positions exact)
+  ringEl.innerHTML = "";
+  const cx = 230, cy = 230, R = 185;
+  state.ring.forEach((t, i) => {
+    const a = (i / RING_N) * Math.PI * 2 - Math.PI / 2;
+    const el = document.createElement("div");
+    el.className = "tile"
+      + (state.sel.includes(i) ? " sel" : "")
+      + (state.hintTiles.includes(i) ? " hint" : "");
+    el.style.left = (cx + R * Math.cos(a)) + "px";
+    el.style.top = (cy + R * Math.sin(a)) + "px";
+    el.style.transform = "rotate(" + (-state.rot) + "deg)" + (state.sel.includes(i) ? " translateY(-10px) scale(1.1)" : "");
+    el.textContent = t.letter;
+    const v = document.createElement("span");
+    v.className = "v"; v.textContent = LETTER_VALUES[t.letter];
+    el.appendChild(v);
+    el.addEventListener("click", () => selectTile(i));
+    ringEl.appendChild(el);
+  });
+  $("log").innerHTML = state.words.slice(-12).map((e) =>
+    '<span class="chip">' + e.word + ' <b>+' + e.pts + "</b></span>").join("");
+}
+function say(msg, kind) {
+  const m = $("msg");
+  m.textContent = msg;
+  m.className = kind || "info";
+}
+
+/* ---------- actions ---------- */
+function selectTile(i) {
+  if (state.phase !== "play") return;
+  state.hintTiles = [];
+  const at = state.sel.indexOf(i);
+  if (at >= 0) state.sel.splice(at, 1);
+  else if (state.sel.length < 8) state.sel.push(i);
+  render();
+}
+function rotate(dir) {
+  if (state.phase !== "play") return;
+  state.rot += dir * 30;
+  render();
+}
+function submitWord() {
+  if (state.phase !== "play") return;
+  const w = currentWord();
+  if (w.length < MIN_LEN) { say("Too short — words need at least " + MIN_LEN + " letters.", "bad"); return; }
+  if (!WORDS.has(w.toLowerCase())) {
+    state.timeLeft = Math.max(0, state.timeLeft - 2);
+    say('"' + w + '" is not in the word list. -2s', "bad");
+    state.sel = []; render(); return;
+  }
+  if (!chainOk(w)) {
+    say('Chain broken! Next word must start with "' + state.prevWord[state.prevWord.length - 1] + '".', "bad");
+    state.sel = []; render(); return;
+  }
+  const pts = scoreOf(w);
+  state.score += pts;
+  state.prevWord = w;
+  state.chainLen += 1;
+  state.words.push({ word: w, pts });
+  // replace used tiles with fresh letters
+  for (const i of state.sel) state.ring[i] = { letter: drawLetter(), id: nextId++ };
+  state.sel = [];
+  say('"' + w + '" +' + pts + '  (chain x' + mult() + ')', "good");
+  render();
+}
+function hint() {
+  if (state.phase !== "play") return;
+  if (state.score < 5) { say("Hint costs 5 points — you need at least 5.", "bad"); return; }
+  const w = findHint();
+  if (!w) { say("No word to hint right now — rotate or break the chain.", "bad"); return; }
+  const tiles = hintTilesFor(w);
+  if (!tiles.length) { say("No word to hint right now.", "bad"); return; }
+  state.score -= 5;
+  state.hintTiles = tiles;
+  say('Hint: try "' + w + '" — the glowing tiles. -5', "info");
+  render();
+}
+function breakChain() {
+  if (state.phase !== "play") return;
+  if (!state.prevWord) { say("No chain to break yet — spell your first word!", "info"); return; }
+  if (state.score < 10) { say("Breaking the chain costs 10 points — you need at least 10.", "bad"); return; }
+  state.score -= 10;
+  state.prevWord = ""; state.chainLen = 0; state.sel = []; state.hintTiles = [];
+  say("Chain broken. Next word can start with any letter. -10", "info");
+  render();
+}
+function tick(dtMs) {
+  if (state.phase !== "play") return;
+  // round to milliseconds: repeated 0.1s subtractions leave float residue
+  state.timeLeft = Math.round((state.timeLeft - dtMs / 1000) * 1000) / 1000;
+  if (state.timeLeft <= 0) { state.timeLeft = 0; endGame(); return; }
+  render();
+}
+function startGame() {
+  state.phase = "play";
+  state.ring = newRing();
+  state.rot = 0; state.sel = []; state.score = 0; state.chainLen = 0;
+  state.prevWord = ""; state.words = []; state.timeLeft = ROUND_SECONDS; state.hintTiles = [];
+  $("overlay").classList.add("hidden");
+  say("First word can start with any letter. Then chain on!", "info");
+  if (state.timer) clearInterval(state.timer);
+  state.timer = setInterval(() => tick(100), 100);
+  render();
+}
+function endGame() {
+  state.phase = "over";
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  const isBest = state.score > state.best;
+  if (isBest) {
+    state.best = state.score;
+    try { localStorage.setItem("letterloop-best", String(state.best)); } catch (e) {}
+  }
+  const card = $("card");
+  card.innerHTML = "<h2>Time's up!</h2>"
+    + '<div class="big">' + state.score + "</div>"
+    + "<p>" + state.words.length + " words spelled · best chain " + state.chainLen + " in a row"
+    + (isBest ? "<br><b>New best score!</b>" : "<br>Best score: " + state.best)
+    + "</p>"
+    + '<button class="btn primary" id="again">PLAY AGAIN (R)</button>';
+  $("overlay").classList.remove("hidden");
+  $("again").addEventListener("click", startGame);
+  render();
+}
+function showTitle() {
+  state.phase = "title";
+  state.ring = newRing();
+  state.sel = []; state.score = 0; state.words = []; state.prevWord = ""; state.chainLen = 0;
+  state.timeLeft = ROUND_SECONDS; state.hintTiles = [];
+  const card = $("card");
+  card.innerHTML = "<h2>Letter Loop</h2>"
+    + "<p>Spin the ring, spell words, and <b>chain</b> each new word off the last letter of the one before. "
+    + "The longer the chain, the bigger the multiplier — up to x5.</p>"
+    + "<p>120 seconds. 12 letters. How long can you keep the loop going?</p>"
+    + '<button class="btn primary" id="play">START &mdash; 120 SECONDS</button>';
+  $("overlay").classList.remove("hidden");
+  $("play").addEventListener("click", startGame);
+  render();
+}
+
+/* ---------- wiring ---------- */
+$("spell").addEventListener("click", submitWord);
+$("hint").addEventListener("click", hint);
+$("break").addEventListener("click", breakChain);
+$("rotL").addEventListener("click", () => rotate(-1));
+$("rotR").addEventListener("click", () => rotate(1));
+document.addEventListener("keydown", (e) => {
+  if (state.phase === "title" && (e.code === "Enter" || e.code === "Space")) { startGame(); return; }
+  if (state.phase === "over" && (e.code === "KeyR" || e.code === "Enter")) { startGame(); return; }
+  if (state.phase !== "play") return;
+  if (e.code === "ArrowLeft") { rotate(-1); e.preventDefault(); }
+  else if (e.code === "ArrowRight") { rotate(1); e.preventDefault(); }
+  else if (e.code === "Enter") submitWord();
+  else if (e.code === "Backspace") { state.sel.pop(); render(); e.preventDefault(); }
+  else if (e.code === "KeyR") startGame();
+  else if (/^Key[A-Z]$/.test(e.code)) {
+    const ch = e.code.slice(3);
+    const i = state.ring.findIndex((t, idx) => t.letter === ch && !state.sel.includes(idx));
+    if (i >= 0) selectTile(i);
+  }
+});
+
+/* ---------- staged scenes for honest screenshots (?scene=) ---------- */
+function stageScene(name) {
+  if (name === "title") { showTitle(); return; }
+  startGame();
+  clearInterval(state.timer); state.timer = null;
+  state.ring = ["S","T","A","R","E","L","O","P","M","I","N","D"].map((letter) => ({ letter, id: nextId++ }));
+  state.rot = 0;
+  if (name === "word") {
+    state.sel = [0, 1, 2, 3];            // S T A R selected
+    state.score = 24; state.prevWord = "STAR"; state.chainLen = 1;
+    state.words = [{ word: "STAR", pts: 24 }];
+    say('"STAR" +24  (chain x2)', "good");
+  } else if (name === "gameover") {
+    state.score = 312; state.words = [
+      { word: "STAR", pts: 24 }, { word: "RAIN", pts: 31 }, { word: "NOTE", pts: 28 },
+      { word: "EARN", pts: 33 }, { word: "NEST", pts: 26 }, { word: "TIDE", pts: 30 },
+    ];
+    state.chainLen = 6; state.prevWord = "TIDE"; state.timeLeft = 0;
+    endGame();
+    return;
+  }
+  // "playing": plain mid-game board
+  render();
+}
+
+const scene = new URLSearchParams(location.search).get("scene");
+if (scene) stageScene(scene);
+else showTitle();
+
+/* test hooks (no effect on play) */
+globalThis.__T = {
+  get state() { return state; }, WORDS, scoreOf, canForm, chainOk, findHint,
+  selectTile, submitWord, hint, breakChain, rotate, startGame, endGame, tick,
+  setRing(letters) { state.ring = letters.map((letter) => ({ letter, id: nextId++ })); state.sel = []; render(); },
+};
+</script>
+</body>
+</html>
